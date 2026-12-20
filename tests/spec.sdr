@@ -40,16 +40,16 @@ use sql.dsl.{
     updateTable, setCol, whereUpdate, deleteFrom, whereDelete
 }
 
-data Order : ToRow {
+data Order {
     id: Int64,
     sym: String,
     qty: Float,
     price: Option Float,
     payload: SqlBytes,
-}
+} : ToRow
 
 instance Eq Order {
-    def eq(a, b) = {
+    def (==)(a, b) = {
         let pxEq = match (a.price, b.price) {
             (None, None) -> true,
             (Some(x), Some(y)) -> x == y,

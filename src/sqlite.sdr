@@ -109,18 +109,18 @@ pub data Stmt {
 }
 
 /// Database open mode.
-pub data OpenMode : Eq {
+pub data OpenMode {
     ReadWriteCreate,
     ReadWrite,
     ReadOnly,
-}
+} : Eq
 
 /// SQLite journal mode applied on writable connections.
-pub data JournalMode : Eq {
+pub data JournalMode {
     JournalWal,
     JournalDelete,
     JournalMemory,
-}
+} : Eq
 
 /// Configuration for `openWith`.
 pub data OpenConfig {
@@ -133,10 +133,10 @@ pub data OpenConfig {
 }
 
 /// Result of a single `stmtStep` call.
-pub data StepResult : Eq {
+pub data StepResult {
     StepRow,
     StepDone,
-}
+} : Eq
 
 /// Return the linked SQLite library version string (e.g. `"3.54.0"`).
 pub def sqliteVersion(): String = match c_libversion() {
@@ -744,7 +744,7 @@ pub def sqliteQuery(db: Db, sqlStr: String, params: List SqlVal): Result SqlRows
 
 // ---- `sql.conn.SqlConn` Instance for `Db` ----
 
-pub instance SqlConn Db {
+instance SqlConn Db {
     def dbDialect(_: Db) = DialectSqlite
     def dbExec(db: Db, sqlStr, params) = sqliteExec(db, sqlStr, params)
     def dbQuery(db: Db, sqlStr, params) = sqliteQuery(db, sqlStr, params)

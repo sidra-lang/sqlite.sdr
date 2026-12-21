@@ -5,6 +5,7 @@
 // streaming `queryFold`, and columnar bulk extraction.
 
 use std.option.{Option, Some, None}
+use std.list
 use std.result.{Result, Ok, Err}
 use std.str.{intToStr, i64ToStr}
 use std.conc.{spawn, await}

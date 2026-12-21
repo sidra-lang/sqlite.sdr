@@ -7,7 +7,7 @@
 use std.option.{Option, Some, None}
 use std.result.{Result, Ok, Err}
 use std.str.{intToStr, i64ToStr}
-use std.task.{spawn, await}
+use std.conc.{spawn, await}
 use sys.fs.{fileExists, removeFile}
 use sys.io.eprintLn
 use sys.proc.exit

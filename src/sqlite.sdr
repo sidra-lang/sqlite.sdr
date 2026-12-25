@@ -32,69 +32,69 @@ extern noalloc "sdr_sqlite_libversion" def c_libversion(): Option Ptr
 
 extern "sdr_sqlite_open_raw" def c_raw_open_raw(path: String, mode: Int32): Ptr
 extern noalloc "sdr_sqlite_adopt_db" def c_adopt_db(raw: Ptr): ForeignPtr
-extern noalloc "sdr_sqlite_db_is_open" def c_raw_db_is_open(db: ScopedPtr): Int32
-extern "sdr_sqlite_close" def c_raw_close(db: ScopedPtr): Int32
-extern noalloc "sdr_sqlite_busy_timeout" def c_raw_busy_timeout(db: ScopedPtr, ms: Int32): Int32
-extern noalloc "sdr_sqlite_last_insert_rowid" def c_last_insert_rowid(db: ScopedPtr): Int64
-extern noalloc "sdr_sqlite_changes" def c_changes(db: ScopedPtr): Int64
-extern noalloc "sdr_sqlite_total_changes" def c_total_changes(db: ScopedPtr): Int64
-extern "sdr_sqlite_exec_simple" def c_raw_exec_simple(db: ScopedPtr, sqlStr: String): Int32
-extern "sdr_sqlite_wal_checkpoint" def c_raw_wal_checkpoint(db: ScopedPtr): Int32
-extern "sdr_sqlite_backup_to" def c_raw_backup_to(db: ScopedPtr, dstPath: String): Int32
+extern noalloc "sdr_sqlite_db_is_open" def c_raw_db_is_open(db: local Ptr): Int32
+extern "sdr_sqlite_close" def c_raw_close(db: local Ptr): Int32
+extern noalloc "sdr_sqlite_busy_timeout" def c_raw_busy_timeout(db: local Ptr, ms: Int32): Int32
+extern noalloc "sdr_sqlite_last_insert_rowid" def c_last_insert_rowid(db: local Ptr): Int64
+extern noalloc "sdr_sqlite_changes" def c_changes(db: local Ptr): Int64
+extern noalloc "sdr_sqlite_total_changes" def c_total_changes(db: local Ptr): Int64
+extern "sdr_sqlite_exec_simple" def c_raw_exec_simple(db: local Ptr, sqlStr: String): Int32
+extern "sdr_sqlite_wal_checkpoint" def c_raw_wal_checkpoint(db: local Ptr): Int32
+extern "sdr_sqlite_backup_to" def c_raw_backup_to(db: local Ptr, dstPath: String): Int32
 
-extern "sdr_sqlite_prepare_raw" def c_raw_prepare_raw(db: ScopedPtr, sqlStr: String, sqlLen: Int32): Ptr
+extern "sdr_sqlite_prepare_raw" def c_raw_prepare_raw(db: local Ptr, sqlStr: String, sqlLen: Int32): Ptr
 extern noalloc "sdr_sqlite_adopt_stmt" def c_adopt_stmt(raw: Ptr): ForeignPtr
-extern noalloc "sdr_sqlite_stmt_is_open" def c_raw_stmt_is_open(st: ScopedPtr): Int32
-extern "sdr_sqlite_stmt_close" def c_raw_stmt_close(st: ScopedPtr): Int32
-extern noalloc "sdr_sqlite_stmt_reset" def c_raw_stmt_reset(st: ScopedPtr): Int32
-extern noalloc "sdr_sqlite_stmt_clear_bindings" def c_raw_stmt_clear_bindings(st: ScopedPtr): Int32
-extern noalloc "sdr_sqlite_bind_param_count" def c_raw_bind_param_count(st: ScopedPtr): Int32
-extern noalloc "sdr_sqlite_bind_param_index" def c_raw_bind_param_index(st: ScopedPtr, name: String): Int32
-extern noalloc "sdr_sqlite_bind_null" def c_raw_bind_null(st: ScopedPtr, idx: Int32): Int32
-extern noalloc "sdr_sqlite_bind_i64" def c_raw_bind_i64(st: ScopedPtr, idx: Int32, v: Int64): Int32
-extern noalloc "sdr_sqlite_bind_f64" def c_raw_bind_f64(st: ScopedPtr, idx: Int32, v: Float): Int32
-extern noalloc "sdr_sqlite_bind_text" def c_raw_bind_text(st: ScopedPtr, idx: Int32, s: String, len: Int32): Int32
-extern noalloc "sdr_sqlite_bind_blob" def c_raw_bind_blob(st: ScopedPtr, idx: Int32, p: Ptr, len: Int32): Int32
-extern "sdr_sqlite_step" def c_raw_step(st: ScopedPtr): Int32
-extern noalloc "sdr_sqlite_col_count" def c_raw_col_count(st: ScopedPtr): Int32
-extern noalloc "sdr_sqlite_col_name" def c_raw_col_name(st: ScopedPtr, col: Int32): Option Ptr
-extern noalloc "sdr_sqlite_col_type" def c_raw_col_type(st: ScopedPtr, col: Int32): Int32
-extern noalloc "sdr_sqlite_col_i64" def c_raw_col_i64(st: ScopedPtr, col: Int32): Int64
-extern noalloc "sdr_sqlite_col_f64" def c_raw_col_f64(st: ScopedPtr, col: Int32): Float
-extern noalloc "sdr_sqlite_col_bytes" def c_raw_col_bytes(st: ScopedPtr, col: Int32): Int32
-extern noalloc "sdr_sqlite_col_text_ptr" def c_raw_col_text_ptr(st: ScopedPtr, col: Int32): Option Ptr
-extern noalloc "sdr_sqlite_col_blob_ptr" def c_raw_col_blob_ptr(st: ScopedPtr, col: Int32): Option Ptr
+extern noalloc "sdr_sqlite_stmt_is_open" def c_raw_stmt_is_open(st: local Ptr): Int32
+extern "sdr_sqlite_stmt_close" def c_raw_stmt_close(st: local Ptr): Int32
+extern noalloc "sdr_sqlite_stmt_reset" def c_raw_stmt_reset(st: local Ptr): Int32
+extern noalloc "sdr_sqlite_stmt_clear_bindings" def c_raw_stmt_clear_bindings(st: local Ptr): Int32
+extern noalloc "sdr_sqlite_bind_param_count" def c_raw_bind_param_count(st: local Ptr): Int32
+extern noalloc "sdr_sqlite_bind_param_index" def c_raw_bind_param_index(st: local Ptr, name: String): Int32
+extern noalloc "sdr_sqlite_bind_null" def c_raw_bind_null(st: local Ptr, idx: Int32): Int32
+extern noalloc "sdr_sqlite_bind_i64" def c_raw_bind_i64(st: local Ptr, idx: Int32, v: Int64): Int32
+extern noalloc "sdr_sqlite_bind_f64" def c_raw_bind_f64(st: local Ptr, idx: Int32, v: Float): Int32
+extern noalloc "sdr_sqlite_bind_text" def c_raw_bind_text(st: local Ptr, idx: Int32, s: String, len: Int32): Int32
+extern noalloc "sdr_sqlite_bind_blob" def c_raw_bind_blob(st: local Ptr, idx: Int32, p: Ptr, len: Int32): Int32
+extern "sdr_sqlite_step" def c_raw_step(st: local Ptr): Int32
+extern noalloc "sdr_sqlite_col_count" def c_raw_col_count(st: local Ptr): Int32
+extern noalloc "sdr_sqlite_col_name" def c_raw_col_name(st: local Ptr, col: Int32): Option Ptr
+extern noalloc "sdr_sqlite_col_type" def c_raw_col_type(st: local Ptr, col: Int32): Int32
+extern noalloc "sdr_sqlite_col_i64" def c_raw_col_i64(st: local Ptr, col: Int32): Int64
+extern noalloc "sdr_sqlite_col_f64" def c_raw_col_f64(st: local Ptr, col: Int32): Float
+extern noalloc "sdr_sqlite_col_bytes" def c_raw_col_bytes(st: local Ptr, col: Int32): Int32
+extern noalloc "sdr_sqlite_col_text_ptr" def c_raw_col_text_ptr(st: local Ptr, col: Int32): Option Ptr
+extern noalloc "sdr_sqlite_col_blob_ptr" def c_raw_col_blob_ptr(st: local Ptr, col: Int32): Option Ptr
 
 def c_last_err_code(): Int = i32ToInt(c_raw_last_err_code())
 def c_last_err_ext(): Int = i32ToInt(c_raw_last_err_ext())
 def c_open_raw(path: String, mode: Int): Ptr = c_raw_open_raw(path, intToI32(mode))
-def c_db_is_open(db: ScopedPtr): Int = i32ToInt(c_raw_db_is_open(db))
-def c_close(db: ScopedPtr): Int = i32ToInt(c_raw_close(db))
-def c_busy_timeout(db: ScopedPtr, ms: Int): Int = i32ToInt(c_raw_busy_timeout(db, intToI32(ms)))
-def c_exec_simple(db: ScopedPtr, sqlStr: String): Int = i32ToInt(c_raw_exec_simple(db, sqlStr))
-def c_wal_checkpoint(db: ScopedPtr): Int = i32ToInt(c_raw_wal_checkpoint(db))
-def c_backup_to(db: ScopedPtr, dstPath: String): Int = i32ToInt(c_raw_backup_to(db, dstPath))
-def c_prepare_raw(db: ScopedPtr, sqlStr: String, sqlLen: Int): Ptr = c_raw_prepare_raw(db, sqlStr, intToI32(sqlLen))
-def c_stmt_is_open(st: ScopedPtr): Int = i32ToInt(c_raw_stmt_is_open(st))
-def c_stmt_close(st: ScopedPtr): Int = i32ToInt(c_raw_stmt_close(st))
-def c_stmt_reset(st: ScopedPtr): Int = i32ToInt(c_raw_stmt_reset(st))
-def c_stmt_clear_bindings(st: ScopedPtr): Int = i32ToInt(c_raw_stmt_clear_bindings(st))
-def c_bind_param_count(st: ScopedPtr): Int = i32ToInt(c_raw_bind_param_count(st))
-def c_bind_param_index(st: ScopedPtr, name: String): Int = i32ToInt(c_raw_bind_param_index(st, name))
-def c_bind_null(st: ScopedPtr, idx: Int): Int = i32ToInt(c_raw_bind_null(st, intToI32(idx)))
-def c_bind_i64(st: ScopedPtr, idx: Int, v: Int64): Int = i32ToInt(c_raw_bind_i64(st, intToI32(idx), v))
-def c_bind_f64(st: ScopedPtr, idx: Int, v: Float): Int = i32ToInt(c_raw_bind_f64(st, intToI32(idx), v))
-def c_bind_text(st: ScopedPtr, idx: Int, s: String, len: Int): Int = i32ToInt(c_raw_bind_text(st, intToI32(idx), s, intToI32(len)))
-def c_bind_blob(st: ScopedPtr, idx: Int, p: Ptr, len: Int): Int = i32ToInt(c_raw_bind_blob(st, intToI32(idx), p, intToI32(len)))
-def c_step(st: ScopedPtr): Int = i32ToInt(c_raw_step(st))
-def c_col_count(st: ScopedPtr): Int = i32ToInt(c_raw_col_count(st))
-def c_col_name(st: ScopedPtr, col: Int): Option Ptr = c_raw_col_name(st, intToI32(col))
-def c_col_type(st: ScopedPtr, col: Int): Int = i32ToInt(c_raw_col_type(st, intToI32(col)))
-def c_col_i64(st: ScopedPtr, col: Int): Int64 = c_raw_col_i64(st, intToI32(col))
-def c_col_f64(st: ScopedPtr, col: Int): Float = c_raw_col_f64(st, intToI32(col))
-def c_col_bytes(st: ScopedPtr, col: Int): Int = i32ToInt(c_raw_col_bytes(st, intToI32(col)))
-def c_col_text_ptr(st: ScopedPtr, col: Int): Option Ptr = c_raw_col_text_ptr(st, intToI32(col))
-def c_col_blob_ptr(st: ScopedPtr, col: Int): Option Ptr = c_raw_col_blob_ptr(st, intToI32(col))
+def c_db_is_open(db: local Ptr): Int = i32ToInt(c_raw_db_is_open(db))
+def c_close(db: local Ptr): Int = i32ToInt(c_raw_close(db))
+def c_busy_timeout(db: local Ptr, ms: Int): Int = i32ToInt(c_raw_busy_timeout(db, intToI32(ms)))
+def c_exec_simple(db: local Ptr, sqlStr: String): Int = i32ToInt(c_raw_exec_simple(db, sqlStr))
+def c_wal_checkpoint(db: local Ptr): Int = i32ToInt(c_raw_wal_checkpoint(db))
+def c_backup_to(db: local Ptr, dstPath: String): Int = i32ToInt(c_raw_backup_to(db, dstPath))
+def c_prepare_raw(db: local Ptr, sqlStr: String, sqlLen: Int): Ptr = c_raw_prepare_raw(db, sqlStr, intToI32(sqlLen))
+def c_stmt_is_open(st: local Ptr): Int = i32ToInt(c_raw_stmt_is_open(st))
+def c_stmt_close(st: local Ptr): Int = i32ToInt(c_raw_stmt_close(st))
+def c_stmt_reset(st: local Ptr): Int = i32ToInt(c_raw_stmt_reset(st))
+def c_stmt_clear_bindings(st: local Ptr): Int = i32ToInt(c_raw_stmt_clear_bindings(st))
+def c_bind_param_count(st: local Ptr): Int = i32ToInt(c_raw_bind_param_count(st))
+def c_bind_param_index(st: local Ptr, name: String): Int = i32ToInt(c_raw_bind_param_index(st, name))
+def c_bind_null(st: local Ptr, idx: Int): Int = i32ToInt(c_raw_bind_null(st, intToI32(idx)))
+def c_bind_i64(st: local Ptr, idx: Int, v: Int64): Int = i32ToInt(c_raw_bind_i64(st, intToI32(idx), v))
+def c_bind_f64(st: local Ptr, idx: Int, v: Float): Int = i32ToInt(c_raw_bind_f64(st, intToI32(idx), v))
+def c_bind_text(st: local Ptr, idx: Int, s: String, len: Int): Int = i32ToInt(c_raw_bind_text(st, intToI32(idx), s, intToI32(len)))
+def c_bind_blob(st: local Ptr, idx: Int, p: Ptr, len: Int): Int = i32ToInt(c_raw_bind_blob(st, intToI32(idx), p, intToI32(len)))
+def c_step(st: local Ptr): Int = i32ToInt(c_raw_step(st))
+def c_col_count(st: local Ptr): Int = i32ToInt(c_raw_col_count(st))
+def c_col_name(st: local Ptr, col: Int): Option Ptr = c_raw_col_name(st, intToI32(col))
+def c_col_type(st: local Ptr, col: Int): Int = i32ToInt(c_raw_col_type(st, intToI32(col)))
+def c_col_i64(st: local Ptr, col: Int): Int64 = c_raw_col_i64(st, intToI32(col))
+def c_col_f64(st: local Ptr, col: Int): Float = c_raw_col_f64(st, intToI32(col))
+def c_col_bytes(st: local Ptr, col: Int): Int = i32ToInt(c_raw_col_bytes(st, intToI32(col)))
+def c_col_text_ptr(st: local Ptr, col: Int): Option Ptr = c_raw_col_text_ptr(st, intToI32(col))
+def c_col_blob_ptr(st: local Ptr, col: Int): Option Ptr = c_raw_col_blob_ptr(st, intToI32(col))
 
 // ---- Handle & Configuration Types ----
 
@@ -439,7 +439,7 @@ pub def closeStmt(stmt: Stmt): Void = match stmt {
 }
 
 /// Scoped RAII helper: prepares `sqlStr`, runs `body`, and always finalizes `Stmt`.
-pub def withStmt(db: Db, sqlStr: String, body: Stmt -> Result a SqlErr): Result a SqlErr = {
+pub def withStmt(db: Db, sqlStr: String, body: Stmt ->[local] Result a SqlErr): Result a SqlErr = {
     let st = prepare(db, sqlStr)?;
     let res = body(st);
     closeStmt(st);
@@ -791,7 +791,7 @@ def streamColumnToArray(
     params: List SqlVal,
     colIdx: Int,
     defaultVal: a,
-    readCell: ScopedPtr -> a
+    readCell: (local Ptr) ->[local] a
 ): Result (MutArray a) SqlErr =
     withStmt(db, sqlStr, (st) -> {
         stmtBindAll(st, params)?;

@@ -6,6 +6,7 @@
 
 use std.option.{Option, Some, None}
 use std.list
+use std.control
 use std.result.{Result, Ok, Err}
 use std.str.{intToStr, i64ToStr}
 use std.conc.{spawn, await}
@@ -130,7 +131,7 @@ def testMigrationsCrudAndBlob(): Result Void SqlErr =
             ["sym" := "BTC", "min_qty" := 1.5],
             orderDecoder()
         )?;
-        checkSql(std.list.listLen(btcOrders) == 2, "expected 2 BTC orders")?;
+        checkSql(std.control.len(btcOrders) == 2, "expected 2 BTC orders")?;
         match btcOrders {
             Cons(got1, Cons(got3, Nil)) -> {
                 checkSql(got1 == expected1, "o1 BLOB/field mismatch")?;

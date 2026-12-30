@@ -1,10 +1,10 @@
 # sqlite.sdr
 
-Native SQLite3 bindings for Sidra (`sqlite` v0.1.0), implementing `sql.conn.SqlConn` via a thin GC-safe C11 shim (`native/sdr_sqlite.c`) linked against system `libsqlite3` (`macOS` / `iOS` SDK built-in, `Linux` via `pkg-config sqlite3`).
+Native SQLite3 bindings for Sidra (`sqlite` v0.2.0), implementing `sql.conn.SqlConn` via a thin RC-safe C11 shim (`native/sdr_sqlite.c`) linked against system `libsqlite3` (`macOS` / `iOS` SDK built-in, `Linux` via `pkg-config sqlite3`).
 
 ## Highlights
 
-- **GC-safe `ForeignPtr` handles**: `Db` and `Stmt` are backed by `gc_foreign_ptr_new` with `sqlite3_close_v2` / `sqlite3_finalize` finalizers, idempotent `closeDb`/`closeStmt`, and scoped `withDb` / `withMemoryDb` / `withStmt` helpers.
+- **RC-safe `ForeignPtr` handles**: `Db` and `Stmt` are backed by Perceus RC (via the `gc_foreign_ptr_new` C ABI compatibility forwarder to `rc_foreign_ptr_new`) with `sqlite3_close_v2` / `sqlite3_finalize` finalizers, idempotent `closeDb`/`closeStmt`, and scoped `withDb` / `withMemoryDb` / `withStmt` helpers.
 - **Full `sql.conn.SqlConn` integration**: works seamlessly with `withTx`, `queryAs`, `queryOne`, `queryOneOpt`, `execNamed`, `queryNamed`, `RowDecoder`, `Generic`-derived `ToRow` (`insertRow`, `upsertRow`), `sql.dsl`, and `sql.migrate`.
 - **SQLite-native powers**: WAL mode & `busy_timeout` defaults, nested `withSavepoint`, online `backupTo`, `walCheckpoint`, `lastInsertRowId` / `changes`, binary-safe `BLOB` (`SqlBytes`), streaming `queryFold` / `foldStmt`, and columnar bulk extractors (`queryColFloatArray`, `queryColInt64Array`, `queryColStrArray`).
 
@@ -16,12 +16,12 @@ use sqlite.{
     ToRow, RowDecoder, (|>), succeed, col, colOpt, i64, text, float, (:=)
 }
 
-data Order : ToRow {
+data Order {
     id: Int64,
     sym: String,
     qty: Float,
     note: Option String,
-}
+} : ToRow
 
 let dec = succeed((id) -> (sym) -> (qty) -> (note) -> Order {
         id: id, sym: sym, qty: qty, note: note
@@ -34,7 +34,7 @@ let dec = succeed((id) -> (sym) -> (qty) -> (note) -> Order {
 withMemoryDb((db) -> {
     execSimple(db, "CREATE TABLE orders (id INTEGER PRIMARY KEY, sym TEXT, qty REAL, note TEXT)")?;
     withTx(db, () -> {
-        let _ = insertRow(db, "orders", Order { id: intToI64(1), sym: "BTC", qty: 2.0, note: None })?;
+        let _ = insertRow(db, "orders", Order { id: 1, sym: "BTC", qty: 2.0, note: None })?;
         Ok(())
     })?;
     queryNamed(db, "SELECT * FROM orders WHERE sym = :sym", ["sym" := "BTC"], dec)
@@ -47,5 +47,4 @@ withMemoryDb((db) -> {
 MACOSX_DEPLOYMENT_TARGET=14.0 sidra check
 MACOSX_DEPLOYMENT_TARGET=14.0 sidra doc sqlite >/dev/null
 MACOSX_DEPLOYMENT_TARGET=14.0 sidra test
-MACOSX_DEPLOYMENT_TARGET=14.0 SIDRA_GC_HEAP_WORDS=4096 sidra test
 ```

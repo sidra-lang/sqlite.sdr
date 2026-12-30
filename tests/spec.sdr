@@ -15,439 +15,439 @@ use sys.io.eprintLn
 use sys.proc.exit
 
 use sqlite.{
-    Db, Stmt, OpenConfig, MkOpenConfig, ReadWriteCreate, ReadWrite, ReadOnly,
-    JournalWal, JournalDelete, JournalMemory,
-    StepRow, StepDone,
-    sqliteVersion, defaultConfig, readOnlyConfig, inMemoryConfig,
-    openDb, openDbWith, openMemory, openReadOnly, dbIsOpen, closeDb,
-    withDb, withMemoryDb, execSimple,
-    lastInsertRowId, changes, totalChanges, walCheckpoint, backupTo,
-    prepare, closeStmt, withStmt, stmtReset, stmtBindAll, stmtBindNamed, stmtStep,
-    queryFold, withSavepoint,
-    queryColFloatArray, queryColInt64Array, queryColStrArray,
-    SqlBytes, bytesEmpty, bytesFromList, bytesLen, bytesEq,
-    SqlVal, SqlNull, SqlInt, SqlFloat, SqlText, SqlBlob,
-    SqlErr, ErrConnect, ErrConstraint, ErrNotFound, ErrInternal, ErrState, ErrSyntax, sqlErr, formatSqlErr,
-    ToRow, toRowFields, (:=), p,
-    SqlRow, rowGet,
-    RowDecoder, (|>), succeed, col, colOpt, colAt, i64, float, text, blob,
-    SqlConn, execSql, queryAs, queryOne, queryOneOpt,
-    execNamed, queryNamed, withTx, insertRow, upsertRow,
-    migration, migrate, schemaVersion
+  Db, Stmt, OpenConfig, MkOpenConfig, ReadWriteCreate, ReadWrite, ReadOnly,
+  JournalWal, JournalDelete, JournalMemory,
+  StepRow, StepDone,
+  sqliteVersion, defaultConfig, readOnlyConfig, inMemoryConfig,
+  openDb, openDbWith, openMemory, openReadOnly, dbIsOpen, closeDb,
+  withDb, withMemoryDb, execSimple,
+  lastInsertRowId, changes, totalChanges, walCheckpoint, backupTo,
+  prepare, closeStmt, withStmt, stmtReset, stmtBindAll, stmtBindNamed, stmtStep,
+  queryFold, withSavepoint,
+  queryColFloatArray, queryColInt64Array, queryColStrArray,
+  SqlBytes, bytesEmpty, bytesFromList, bytesLen, bytesEq,
+  SqlVal, SqlNull, SqlInt, SqlFloat, SqlText, SqlBlob,
+  SqlErr, ErrConnect, ErrConstraint, ErrNotFound, ErrInternal, ErrState, ErrSyntax, sqlErr, formatSqlErr,
+  ToRow, toRowFields, (:=), p,
+  SqlRow, rowGet,
+  RowDecoder, (|>), succeed, col, colOpt, colAt, i64, float, text, blob,
+  SqlConn, execSql, queryAs, queryOne, queryOneOpt,
+  execNamed, queryNamed, withTx, insertRow, upsertRow,
+  migration, migrate, schemaVersion
 }
 use sql.dsl.{
-    fromTable, select, where_, orderByAsc, orderByDesc, limit,
-    col as dcol, paramStr, paramFloat, paramInt, eq as dslEq, gt, and_, asCol, sum, countAll, groupBy,
-    runSelect, runSelectOne, runInsert, runUpdate, runDelete,
-    updateTable, setCol, whereUpdate, deleteFrom, whereDelete
+  fromTable, select, where_, orderByAsc, orderByDesc, limit,
+  col as dcol, paramStr, paramFloat, paramInt, eq as dslEq, gt, and_, asCol, sum, countAll, groupBy,
+  runSelect, runSelectOne, runInsert, runUpdate, runDelete,
+  updateTable, setCol, whereUpdate, deleteFrom, whereDelete
 }
 
 data Order {
-    id: Int64,
-    sym: String,
-    qty: Float,
-    price: Option Float,
-    payload: SqlBytes,
+  id: Int64,
+  sym: String,
+  qty: Float,
+  price: Option Float,
+  payload: SqlBytes,
 } : ToRow
 
 instance Eq Order {
-    def (==)(a, b) = {
-        let pxEq = match (a.price, b.price) {
-            (None, None) -> true,
-            (Some(x), Some(y)) -> x == y,
-            _ -> false,
-        };
-        a.id == b.id && a.sym == b.sym && a.qty == b.qty && pxEq && bytesEq(a.payload, b.payload)
-    }
+  def (==)(a, b) = {
+    let pxEq = match (a.price, b.price) {
+      (None, None) -> true,
+      (Some(x), Some(y)) -> x == y,
+      _ -> false,
+    };
+    a.id == b.id && a.sym == b.sym && a.qty == b.qty && pxEq && bytesEq(a.payload, b.payload)
+  }
 }
 
 def orderDecoder(): RowDecoder Order =
-    succeed((id) -> (sym) -> (qty) -> (price) -> (payload) -> Order {
-        id: id,
-        sym: sym,
-        qty: qty,
-        price: price,
-        payload: payload,
-    })
-    |> col("id", i64)
-    |> col("sym", text)
-    |> col("qty", float)
-    |> colOpt("price", float)
-    |> col("payload", blob)
+  succeed((id) -> (sym) -> (qty) -> (price) -> (payload) -> Order {
+    id: id,
+    sym: sym,
+    qty: qty,
+    price: price,
+    payload: payload,
+  })
+  |> col("id", i64)
+  |> col("sym", text)
+  |> col("qty", float)
+  |> colOpt("price", float)
+  |> col("payload", blob)
 
 def checkSql(cond: Bool, msg: String): Result Void SqlErr =
-    if (cond) Ok(()) else Err(sqlErr(ErrInternal, 0, 0, msg))
+  if (cond) Ok(()) else Err(sqlErr(ErrInternal, 0, 0, msg))
 
 def approxEq(a: Float, b: Float, eps: Float): Bool = {
-    let d = a - b;
-    (if (d < 0.0) 0.0 - d else d) <= eps
+  let d = a - b;
+  (if (d < 0.0) 0.0 - d else d) <= eps
 }
 
 def mapSqlRes(r: Result a SqlErr): Result a String = match r {
-    Ok(v) -> Ok(v),
-    Err(e) -> Err(formatSqlErr(e)),
+  Ok(v) -> Ok(v),
+  Err(e) -> Err(formatSqlErr(e)),
 }
 
 def setupOrdersSchema(db: Db): Result Void SqlErr = {
-    let m1 = migration(1, "create_orders", [
-        "CREATE TABLE orders (id INTEGER PRIMARY KEY, sym TEXT NOT NULL, qty REAL NOT NULL, price REAL, payload BLOB NOT NULL)"
-    ]);
-    let m2 = migration(2, "add_idx", [
-        "CREATE INDEX idx_orders_sym ON orders(sym)"
-    ]);
-    let applied1 = migrate(db, [m1, m2])?;
-    checkSql(applied1 == 2, "expected 2 migrations")?;
-    let applied2 = migrate(db, [m1, m2])?;
-    checkSql(applied2 == 0, "expected 0 migrations on rerun")?;
-    let curVer = schemaVersion(db)?;
-    checkSql(curVer == intToI64(2), "expected schemaVersion == 2")
+  let m1 = migration(1, "create_orders", [
+    "CREATE TABLE orders (id INTEGER PRIMARY KEY, sym TEXT NOT NULL, qty REAL NOT NULL, price REAL, payload BLOB NOT NULL)"
+  ]);
+  let m2 = migration(2, "add_idx", [
+    "CREATE INDEX idx_orders_sym ON orders(sym)"
+  ]);
+  let applied1 = migrate(db, [m1, m2])?;
+  checkSql(applied1 == 2, "expected 2 migrations")?;
+  let applied2 = migrate(db, [m1, m2])?;
+  checkSql(applied2 == 0, "expected 0 migrations on rerun")?;
+  let curVer = schemaVersion(db)?;
+  checkSql(curVer == intToI64(2), "expected schemaVersion == 2")
 }
 
 def seedOrders(db: Db): Result Void SqlErr = {
-    let bin1 = bytesFromList([0, 255, 1, 0, 42, 128]);
-    let o1 = Order { id: intToI64(1), sym: "BTC", qty: 2.0, price: Some(95000.5), payload: bin1 };
-    let o2 = Order { id: intToI64(2), sym: "ETH", qty: 10.0, price: None, payload: bytesEmpty() };
-    let o3 = Order { id: intToI64(3), sym: "BTC", qty: 1.5, price: Some(96000.0), payload: bytesFromList([7, 8, 9]) };
-    withTx(db, () -> {
-        let _ = insertRow(db, "orders", o1)?;
-        let _ = insertRow(db, "orders", o2)?;
-        let _ = insertRow(db, "orders", o3)?;
-        Ok(())
-    })
+  let bin1 = bytesFromList([0, 255, 1, 0, 42, 128]);
+  let o1 = Order { id: intToI64(1), sym: "BTC", qty: 2.0, price: Some(95000.5), payload: bin1 };
+  let o2 = Order { id: intToI64(2), sym: "ETH", qty: 10.0, price: None, payload: bytesEmpty() };
+  let o3 = Order { id: intToI64(3), sym: "BTC", qty: 1.5, price: Some(96000.0), payload: bytesFromList([7, 8, 9]) };
+  withTx(db, () -> {
+    let _ = insertRow(db, "orders", o1)?;
+    let _ = insertRow(db, "orders", o2)?;
+    let _ = insertRow(db, "orders", o3)?;
+    Ok(())
+  })
 }
 
 def testMigrationsCrudAndBlob(): Result Void SqlErr =
-    withMemoryDb((db) -> {
-        setupOrdersSchema(db)?;
-        seedOrders(db)?;
-        let bin1 = bytesFromList([0, 255, 1, 0, 42, 128]);
-        let expected1 = Order { id: intToI64(1), sym: "BTC", qty: 2.0, price: Some(95000.5), payload: bin1 };
-        let o2Updated = Order { id: intToI64(2), sym: "ETH", qty: 12.5, price: Some(3200.0), payload: bytesEmpty() };
-        let _ = upsertRow(db, "orders", ["id"], o2Updated)?;
+  withMemoryDb((db) -> {
+    setupOrdersSchema(db)?;
+    seedOrders(db)?;
+    let bin1 = bytesFromList([0, 255, 1, 0, 42, 128]);
+    let expected1 = Order { id: intToI64(1), sym: "BTC", qty: 2.0, price: Some(95000.5), payload: bin1 };
+    let o2Updated = Order { id: intToI64(2), sym: "ETH", qty: 12.5, price: Some(3200.0), payload: bytesEmpty() };
+    let _ = upsertRow(db, "orders", ["id"], o2Updated)?;
 
-        let btcOrders = queryNamed(
-            db,
-            "SELECT id, sym, qty, price, payload FROM orders WHERE sym = :sym AND qty >= :min_qty ORDER BY id ASC",
-            ["sym" := "BTC", "min_qty" := 1.5],
-            orderDecoder()
-        )?;
-        checkSql(std.control.len(btcOrders) == 2, "expected 2 BTC orders")?;
-        match btcOrders {
-            Cons(got1, Cons(got3, Nil)) -> {
-                checkSql(got1 == expected1, "o1 BLOB/field mismatch")?;
-                checkSql(got3.sym == "BTC" && approxEq(got3.qty, 1.5, 1.0e-9), "o3 mismatch")
-            },
-            _ -> Err(sqlErr(ErrInternal, 0, 0, "unexpected list shape")),
-        }
-    })
+    let btcOrders = queryNamed(
+      db,
+      "SELECT id, sym, qty, price, payload FROM orders WHERE sym = :sym AND qty >= :min_qty ORDER BY id ASC",
+      ["sym" := "BTC", "min_qty" := 1.5],
+      orderDecoder()
+    )?;
+    checkSql(std.control.len(btcOrders) == 2, "expected 2 BTC orders")?;
+    match btcOrders {
+      Cons(got1, Cons(got3, Nil)) -> {
+        checkSql(got1 == expected1, "o1 BLOB/field mismatch")?;
+        checkSql(got3.sym == "BTC" && approxEq(got3.qty, 1.5, 1.0e-9), "o3 mismatch")
+      },
+      _ -> Err(sqlErr(ErrInternal, 0, 0, "unexpected list shape")),
+    }
+  })
 
 def failingSavepointBody(db: Db): Result Void SqlErr = {
-    let _ = execSql(db, "UPDATE orders SET qty = ? WHERE id = ?", [p(777.0), p(3)])?;
-    Err(sqlErr(ErrState, 0, 0, "rollback savepoint"))
+  let _ = execSql(db, "UPDATE orders SET qty = ? WHERE id = ?", [p(777.0), p(3)])?;
+  Err(sqlErr(ErrState, 0, 0, "rollback savepoint"))
 }
 
 def txRollbackBody(db: Db): Result Void SqlErr = {
-    let _ = execNamed(db, "DELETE FROM orders WHERE id = :id", ["id" := 1])?;
-    Err(sqlErr(ErrState, 0, 0, "force rollback"))
+  let _ = execNamed(db, "DELETE FROM orders WHERE id = :id", ["id" := 1])?;
+  Err(sqlErr(ErrState, 0, 0, "force rollback"))
 }
 
 def txSavepointOuterBody(db: Db): Result Void SqlErr = {
-    let _ = execSql(db, "UPDATE orders SET qty = ? WHERE id = ?", [p(99.0), p(3)])?;
-    let _ = withSavepoint(db, "sp1", () -> failingSavepointBody(db));
-    Ok(())
+  let _ = execSql(db, "UPDATE orders SET qty = ? WHERE id = ?", [p(99.0), p(3)])?;
+  let _ = withSavepoint(db, "sp1", () -> failingSavepointBody(db));
+  Ok(())
 }
 
 def testTxAndSavepoint(): Result Void SqlErr =
-    withMemoryDb((db) -> {
-        setupOrdersSchema(db)?;
-        seedOrders(db)?;
-        let _ = withTx(db, () -> txRollbackBody(db));
-        let stillThere = queryOneOpt(db, "SELECT id, sym, qty, price, payload FROM orders WHERE id = ?", [p(1)], orderDecoder())?;
-        checkSql(match stillThere { Some(_) -> true, None -> false }, "tx rollback did not preserve row 1")?;
+  withMemoryDb((db) -> {
+    setupOrdersSchema(db)?;
+    seedOrders(db)?;
+    let _ = withTx(db, () -> txRollbackBody(db));
+    let stillThere = queryOneOpt(db, "SELECT id, sym, qty, price, payload FROM orders WHERE id = ?", [p(1)], orderDecoder())?;
+    checkSql(match stillThere { Some(_) -> true, None -> false }, "tx rollback did not preserve row 1")?;
 
-        withTx(db, () -> txSavepointOuterBody(db))?;
-        let o3After = queryOne(db, "SELECT id, sym, qty, price, payload FROM orders WHERE id = ?", [p(3)], orderDecoder())?;
-        checkSql(approxEq(o3After.qty, 99.0, 1.0e-9), "savepoint rollback failed")
-    })
+    withTx(db, () -> txSavepointOuterBody(db))?;
+    let o3After = queryOne(db, "SELECT id, sym, qty, price, payload FROM orders WHERE id = ?", [p(3)], orderDecoder())?;
+    checkSql(approxEq(o3After.qty, 99.0, 1.0e-9), "savepoint rollback failed")
+  })
 
 def testDslFoldAndColumnar(): Result Void SqlErr =
-    withMemoryDb((db) -> {
-        setupOrdersSchema(db)?;
-        seedOrders(db)?;
-        let aggDec = succeed((sym) -> (tot) -> (cnt) -> (sym, tot, cnt))
-            |> col("sym", text)
-            |> col("total_qty", float)
-            |> col("n", i64);
-        let q = fromTable("orders")
-            |> select([dcol("sym"), asCol(sum(dcol("qty")), "total_qty"), asCol(countAll(), "n")])
-            |> where_(gt(dcol("qty"), paramFloat(1.0)))
-            |> groupBy(["sym"])
-            |> orderByDesc("total_qty");
-        let aggs = runSelect(db, q, aggDec)?;
-        match aggs {
-            Cons(("ETH", ethTot, ethCnt), Cons(("BTC", btcTot, btcCnt), Nil)) -> {
-                checkSql(approxEq(ethTot, 10.0, 1.0e-6) && ethCnt == intToI64(1), "ETH DSL agg mismatch")?;
-                checkSql(approxEq(btcTot, 3.5, 1.0e-6) && btcCnt == intToI64(2), "BTC DSL agg mismatch")?
-            },
-            _ -> Err(sqlErr(ErrInternal, 0, 0, "unexpected DSL agg rows"))?,
-        };
+  withMemoryDb((db) -> {
+    setupOrdersSchema(db)?;
+    seedOrders(db)?;
+    let aggDec = succeed((sym) -> (tot) -> (cnt) -> (sym, tot, cnt))
+      |> col("sym", text)
+      |> col("total_qty", float)
+      |> col("n", i64);
+    let q = fromTable("orders")
+      |> select([dcol("sym"), asCol(sum(dcol("qty")), "total_qty"), asCol(countAll(), "n")])
+      |> where_(gt(dcol("qty"), paramFloat(1.0)))
+      |> groupBy(["sym"])
+      |> orderByDesc("total_qty");
+    let aggs = runSelect(db, q, aggDec)?;
+    match aggs {
+      Cons(("ETH", ethTot, ethCnt), Cons(("BTC", btcTot, btcCnt), Nil)) -> {
+        checkSql(approxEq(ethTot, 10.0, 1.0e-6) && ethCnt == intToI64(1), "ETH DSL agg mismatch")?;
+        checkSql(approxEq(btcTot, 3.5, 1.0e-6) && btcCnt == intToI64(2), "BTC DSL agg mismatch")?
+      },
+      _ -> Err(sqlErr(ErrInternal, 0, 0, "unexpected DSL agg rows"))?,
+    };
 
-        let foldedSum = queryFold(db, "SELECT qty FROM orders", Nil, 0.0, (acc, row) -> {
-            let v: Float = rowGet(row, "qty")?;
-            Ok(acc + v)
-        })?;
-        checkSql(approxEq(foldedSum, 13.5, 1.0e-6), "queryFold sum mismatch")?;
+    let foldedSum = queryFold(db, "SELECT qty FROM orders", Nil, 0.0, (acc, row) -> {
+      let v: Float = rowGet(row, "qty")?;
+      Ok(acc + v)
+    })?;
+    checkSql(approxEq(foldedSum, 13.5, 1.0e-6), "queryFold sum mismatch")?;
 
-        let _ = execSimple(db, "INSERT INTO orders (id, sym, qty, price, payload) VALUES (4, 'SOL', 5.0, NULL, X'')")?;
-        let prices = queryColFloatArray(db, "SELECT price FROM orders ORDER BY id ASC", Nil, 0)?;
-        checkSql(arrayLen(prices) == 4 && approxEq(arrayGet(prices, 0), 95000.5, 1.0e-6), "col float mismatch")?;
-        let p3 = arrayGet(prices, 3);
-        checkSql(!(p3 == p3), "expected NULL -> NaN")?;
-        let ids = queryColInt64Array(db, "SELECT id FROM orders ORDER BY id ASC", Nil, 0)?;
-        let syms = queryColStrArray(db, "SELECT sym FROM orders ORDER BY id ASC", Nil, 0)?;
-        checkSql(arrayGet(ids, 3) == intToI64(4) && arrayGet(syms, 3) == "SOL", "col i64/str mismatch")
-    })
+    let _ = execSimple(db, "INSERT INTO orders (id, sym, qty, price, payload) VALUES (4, 'SOL', 5.0, NULL, X'')")?;
+    let prices = queryColFloatArray(db, "SELECT price FROM orders ORDER BY id ASC", Nil, 0)?;
+    checkSql(arrayLen(prices) == 4 && approxEq(arrayGet(prices, 0), 95000.5, 1.0e-6), "col float mismatch")?;
+    let p3 = arrayGet(prices, 3);
+    checkSql(!(p3 == p3), "expected NULL -> NaN")?;
+    let ids = queryColInt64Array(db, "SELECT id FROM orders ORDER BY id ASC", Nil, 0)?;
+    let syms = queryColStrArray(db, "SELECT sym FROM orders ORDER BY id ASC", Nil, 0)?;
+    checkSql(arrayGet(ids, 3) == intToI64(4) && arrayGet(syms, 3) == "SOL", "col i64/str mismatch")
+  })
 
 def testConstraintPreparedAndDml(): Result Void SqlErr =
-    withMemoryDb((db) -> {
-        setupOrdersSchema(db)?;
-        seedOrders(db)?;
-        let dupOrder = Order { id: intToI64(1), sym: "BTC", qty: 2.0, price: None, payload: bytesEmpty() };
-        let dupKindOk = match insertRow(db, "orders", dupOrder) {
-            Err(e) -> match e.kind { ErrConstraint -> true, _ -> false },
-            Ok(_) -> false,
-        };
-        checkSql(dupKindOk, "expected ErrConstraint on PK duplicate")?;
+  withMemoryDb((db) -> {
+    setupOrdersSchema(db)?;
+    seedOrders(db)?;
+    let dupOrder = Order { id: intToI64(1), sym: "BTC", qty: 2.0, price: None, payload: bytesEmpty() };
+    let dupKindOk = match insertRow(db, "orders", dupOrder) {
+      Err(e) -> match e.kind { ErrConstraint -> true, _ -> false },
+      Ok(_) -> false,
+    };
+    checkSql(dupKindOk, "expected ErrConstraint on PK duplicate")?;
 
-        withStmt(db, "UPDATE orders SET qty = :q WHERE id = :id", (st) -> {
-            stmtBindNamed(st, ["q" := 8.5, "id" := 3])?;
-            let _ = stmtStep(st)?;
-            stmtReset(st)?;
-            stmtBindNamed(st, ["q" := 3.5, "id" := 2])?;
-            let _ = stmtStep(st)?;
-            Ok(())
-        })?;
+    withStmt(db, "UPDATE orders SET qty = :q WHERE id = :id", (st) -> {
+      stmtBindNamed(st, ["q" := 8.5, "id" := 3])?;
+      let _ = stmtStep(st)?;
+      stmtReset(st)?;
+      stmtBindNamed(st, ["q" := 3.5, "id" := 2])?;
+      let _ = stmtStep(st)?;
+      Ok(())
+    })?;
 
-        let updN = runUpdate(db, updateTable("orders") |> setCol("sym", "SOL-PERP") |> whereUpdate(dslEq(dcol("id"), paramInt(3))))?;
-        checkSql(updN == intToI64(1), "expected 1 updated row")?;
-        let delN = runDelete(db, deleteFrom("orders") |> whereDelete(dslEq(dcol("id"), paramInt(3))))?;
-        checkSql(delN == intToI64(1), "expected 1 deleted row")
-    })
+    let updN = runUpdate(db, updateTable("orders") |> setCol("sym", "SOL-PERP") |> whereUpdate(dslEq(dcol("id"), paramInt(3))))?;
+    checkSql(updN == intToI64(1), "expected 1 updated row")?;
+    let delN = runDelete(db, deleteFrom("orders") |> whereDelete(dslEq(dcol("id"), paramInt(3))))?;
+    checkSql(delN == intToI64(1), "expected 1 deleted row")
+  })
 
 def verifyBackup(bakPath: String): Result Void SqlErr = {
-    let ro = openReadOnly(bakPath)?;
-    let v = queryOne(ro, "SELECT v FROM kv WHERE k = ?", [p("alpha")], succeed((x) -> x) |> col("v", i64))?;
-    checkSql(v == intToI64(123), "backup value mismatch")?;
-    closeDb(ro);
-    closeDb(ro);
-    Ok(())
+  let ro = openReadOnly(bakPath)?;
+  let v = queryOne(ro, "SELECT v FROM kv WHERE k = ?", [p("alpha")], succeed((x) -> x) |> col("v", i64))?;
+  checkSql(v == intToI64(123), "backup value mismatch")?;
+  closeDb(ro);
+  closeDb(ro);
+  Ok(())
 }
 
 def testAdversarialEdges(): Result Void SqlErr =
-    withMemoryDb((db) -> {
-        execSimple(db, "CREATE TABLE victims (id INTEGER PRIMARY KEY); INSERT INTO victims VALUES (1);")?;
-        // 1. Savepoint SQL injection & hyphenated identifier safety
-        let spOk = withSavepoint(db, "sp-1; DROP TABLE victims; --", () -> {
-            let _ = execSql(db, "INSERT INTO victims VALUES (?)", [p(2)])?;
-            Ok(42)
-        })?;
-        checkSql(spOk == 42, "special savepoint name succeeded")?;
-        let vCnt = queryOne(db, "SELECT COUNT(*) AS c FROM victims", Nil, succeed((x) -> x) |> col("c", i64))?;
-        checkSql(vCnt == intToI64(2), "victims table survived savepoint injection attempt")?;
+  withMemoryDb((db) -> {
+    execSimple(db, "CREATE TABLE victims (id INTEGER PRIMARY KEY); INSERT INTO victims VALUES (1);")?;
+    // 1. Savepoint SQL injection & hyphenated identifier safety
+    let spOk = withSavepoint(db, "sp-1; DROP TABLE victims; --", () -> {
+      let _ = execSql(db, "INSERT INTO victims VALUES (?)", [p(2)])?;
+      Ok(42)
+    })?;
+    checkSql(spOk == 42, "special savepoint name succeeded")?;
+    let vCnt = queryOne(db, "SELECT COUNT(*) AS c FROM victims", Nil, succeed((x) -> x) |> col("c", i64))?;
+    checkSql(vCnt == intToI64(2), "victims table survived savepoint injection attempt")?;
 
-        // 2. Deferred FK commit failure rolls back cleanly so subsequent withTx works
-        execSimple(db, "CREATE TABLE parent (id INTEGER PRIMARY KEY); CREATE TABLE child (pid INT REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);")?;
-        let fkTxErr = withTx(db, () -> {
-            let _ = execSql(db, "INSERT INTO child VALUES (?)", [p(999)])?;
-            Ok(())
-        });
-        checkSql(match fkTxErr { Err(e) -> match e.kind { ErrConstraint -> true, _ -> false }, Ok(_) -> false }, "deferred FK commit must fail with ErrConstraint")?;
-        withTx(db, () -> {
-            let _ = execSql(db, "INSERT INTO parent VALUES (?)", [p(1)])?;
-            Ok(())
-        })?;
+    // 2. Deferred FK commit failure rolls back cleanly so subsequent withTx works
+    execSimple(db, "CREATE TABLE parent (id INTEGER PRIMARY KEY); CREATE TABLE child (pid INT REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);")?;
+    let fkTxErr = withTx(db, () -> {
+      let _ = execSql(db, "INSERT INTO child VALUES (?)", [p(999)])?;
+      Ok(())
+    });
+    checkSql(match fkTxErr { Err(e) -> match e.kind { ErrConstraint -> true, _ -> false }, Ok(_) -> false }, "deferred FK commit must fail with ErrConstraint")?;
+    withTx(db, () -> {
+      let _ = execSql(db, "INSERT INTO parent VALUES (?)", [p(1)])?;
+      Ok(())
+    })?;
 
-        // 3. Deferred FK failure on top-level RELEASE SAVEPOINT also rolls back cleanly
-        let spFkErr = withSavepoint(db, "sp_fk", () -> {
-            let _ = execSql(db, "INSERT INTO child VALUES (?)", [p(888)])?;
-            Ok(())
-        });
-        checkSql(match spFkErr { Err(_) -> true, Ok(_) -> false }, "deferred FK savepoint release failed")?;
-        withTx(db, () -> {
-            let _ = execSql(db, "INSERT INTO parent VALUES (?)", [p(2)])?;
-            Ok(())
-        })?;
+    // 3. Deferred FK failure on top-level RELEASE SAVEPOINT also rolls back cleanly
+    let spFkErr = withSavepoint(db, "sp_fk", () -> {
+      let _ = execSql(db, "INSERT INTO child VALUES (?)", [p(888)])?;
+      Ok(())
+    });
+    checkSql(match spFkErr { Err(_) -> true, Ok(_) -> false }, "deferred FK savepoint release failed")?;
+    withTx(db, () -> {
+      let _ = execSql(db, "INSERT INTO parent VALUES (?)", [p(2)])?;
+      Ok(())
+    })?;
 
-        // 4. Multi-stmt parameterized exec rejected, `-- comment` changes=0, RETURNING drains
-        let multiRes = execSql(db, "INSERT INTO parent VALUES (?); DROP TABLE victims;", [p(3)]);
-        checkSql(match multiRes { Err(_) -> true, Ok(_) -> false }, "multi-stmt prepare must be rejected")?;
-        let commentChanges = execSql(db, "-- no-op comment", Nil)?;
-        checkSql(commentChanges == intToI64(0), "comment-only execSql must return 0 changes")?;
-        let retChanges = execSql(db, "INSERT INTO parent VALUES (?), (?) RETURNING id", [p(10), p(11)])?;
-        checkSql(retChanges == intToI64(2), "INSERT RETURNING changes == 2")?;
+    // 4. Multi-stmt parameterized exec rejected, `-- comment` changes=0, RETURNING drains
+    let multiRes = execSql(db, "INSERT INTO parent VALUES (?); DROP TABLE victims;", [p(3)]);
+    checkSql(match multiRes { Err(_) -> true, Ok(_) -> false }, "multi-stmt prepare must be rejected")?;
+    let commentChanges = execSql(db, "-- no-op comment", Nil)?;
+    checkSql(commentChanges == intToI64(0), "comment-only execSql must return 0 changes")?;
+    let retChanges = execSql(db, "INSERT INTO parent VALUES (?), (?) RETURNING id", [p(10), p(11)])?;
+    checkSql(retChanges == intToI64(2), "INSERT RETURNING changes == 2")?;
 
-        // 5. stmtBindNamed clears stale bindings, preserves `:`/`@`/`$` prefixes, and rejects omitted params
-        withStmt(db, "SELECT :v AS v", (st) -> {
-            stmtBindNamed(st, [":v" := 777])?;
-            let step1 = stmtStep(st)?;
-            checkSql(step1 == StepRow, "expected StepRow for :v")?;
-            stmtReset(st)?;
-            let missingRes = stmtBindNamed(st, Nil);
-            checkSql(match missingRes { Err(_) -> true, Ok(_) -> false }, "stmtBindNamed must reject omitted parameter after reset")
-        })?;
-        withStmt(db, "SELECT @a + $b AS s", (st) -> {
-            stmtBindNamed(st, ["@a" := 10, "$b" := 32])?;
-            let step2 = stmtStep(st)?;
-            checkSql(step2 == StepRow, "expected StepRow for @a/$b")?;
-            let stepDone = stmtStep(st)?;
-            checkSql(stepDone == StepDone, "expected StepDone after single row")
-        })?;
+    // 5. stmtBindNamed clears stale bindings, preserves `:`/`@`/`$` prefixes, and rejects omitted params
+    withStmt(db, "SELECT :v AS v", (st) -> {
+      stmtBindNamed(st, [":v" := 777])?;
+      let step1 = stmtStep(st)?;
+      checkSql(step1 == StepRow, "expected StepRow for :v")?;
+      stmtReset(st)?;
+      let missingRes = stmtBindNamed(st, Nil);
+      checkSql(match missingRes { Err(_) -> true, Ok(_) -> false }, "stmtBindNamed must reject omitted parameter after reset")
+    })?;
+    withStmt(db, "SELECT @a + $b AS s", (st) -> {
+      stmtBindNamed(st, ["@a" := 10, "$b" := 32])?;
+      let step2 = stmtStep(st)?;
+      checkSql(step2 == StepRow, "expected StepRow for @a/$b")?;
+      let stepDone = stmtStep(st)?;
+      checkSql(stepDone == StepDone, "expected StepDone after single row")
+    })?;
 
-        // 6. Columnar OOB colIdx returns ErrNotFound; >32-bit Int64 -> Float exact
-        let oobRes = queryColFloatArray(db, "SELECT id FROM parent", Nil, 99);
-        checkSql(match oobRes { Err(e) -> match e.kind { ErrNotFound -> true, _ -> false }, Ok(_) -> false }, "OOB colIdx must fail with ErrNotFound")?;
-        let bigF = queryOne(db, "SELECT 3000000000 AS v", Nil, succeed((x) -> x) |> col("v", float))?;
-        checkSql(approxEq(bigF, 3000000000.0, 1.0), "3000000000 decoded as Float without 32-bit wrap")?;
+    // 6. Columnar OOB colIdx returns ErrNotFound; >32-bit Int64 -> Float exact
+    let oobRes = queryColFloatArray(db, "SELECT id FROM parent", Nil, 99);
+    checkSql(match oobRes { Err(e) -> match e.kind { ErrNotFound -> true, _ -> false }, Ok(_) -> false }, "OOB colIdx must fail with ErrNotFound")?;
+    let bigF = queryOne(db, "SELECT 3000000000 AS v", Nil, succeed((x) -> x) |> col("v", float))?;
+    checkSql(approxEq(bigF, 3000000000.0, 1.0), "3000000000 decoded as Float without 32-bit wrap")?;
 
-        // 7. Skipped historical migration rejected
-        let _ = migrate(db, [migration(2, "second", ["CREATE TABLE m2 (x INT)"])])?;
-        let skipRes = migrate(db, [migration(1, "first", ["CREATE TABLE m1 (x INT)"]), migration(2, "second", ["CREATE TABLE m2 (x INT)"])]);
-        checkSql(match skipRes { Err(_) -> true, Ok(_) -> false }, "skipped historical migration must be rejected")
-    })
+    // 7. Skipped historical migration rejected
+    let _ = migrate(db, [migration(2, "second", ["CREATE TABLE m2 (x INT)"])])?;
+    let skipRes = migrate(db, [migration(1, "first", ["CREATE TABLE m1 (x INT)"]), migration(2, "second", ["CREATE TABLE m2 (x INT)"])]);
+    checkSql(match skipRes { Err(_) -> true, Ok(_) -> false }, "skipped historical migration must be rejected")
+  })
 
 def verifyConcurrentWorker(rounds: Int): Int64 = {
-    let acc = cellNew(intToI64(0));
-    let i = cellNew(0);
-    while (cellGet(i) < rounds) {
-        let r = withMemoryDb((db) -> {
-            execSimple(db, "CREATE TABLE t (x INT)")?;
-            withStmt(db, "INSERT INTO t VALUES (?)", (st) -> {
-                stmtBindAll(st, [p(cellGet(i))])?;
-                let _ = stmtStep(st)?;
-                Ok(())
-            })?;
-            queryOne(db, "SELECT x FROM t", Nil, succeed((v) -> v) |> col("x", i64))
-        });
-        match r {
-            Ok(v) -> cellSet(acc, cellGet(acc) + v),
-            Err(_) -> cellSet(acc, cellGet(acc) - intToI64(1000000)),
-        };
-        cellSet(i, cellGet(i) + 1)
+  let acc = cellNew(intToI64(0));
+  let i = cellNew(0);
+  while (cellGet(i) < rounds) {
+    let r = withMemoryDb((db) -> {
+      execSimple(db, "CREATE TABLE t (x INT)")?;
+      withStmt(db, "INSERT INTO t VALUES (?)", (st) -> {
+        stmtBindAll(st, [p(cellGet(i))])?;
+        let _ = stmtStep(st)?;
+        Ok(())
+      })?;
+      queryOne(db, "SELECT x FROM t", Nil, succeed((v) -> v) |> col("x", i64))
+    });
+    match r {
+      Ok(v) -> cellSet(acc, cellGet(acc) + v),
+      Err(_) -> cellSet(acc, cellGet(acc) - intToI64(1000000)),
     };
-    cellGet(acc)
+    cellSet(i, cellGet(i) + 1)
+  };
+  cellGet(acc)
 }
 
 def testConcurrentForeignPtrAdoption(): Result Void String = {
-    let t1 = spawn(() -> verifyConcurrentWorker(60));
-    let t2 = spawn(() -> verifyConcurrentWorker(60));
-    let s1 = await(t1);
-    let s2 = await(t2);
-    let expected = intToI64(59 * 60 / 2);
-    if (s1 == expected && s2 == expected) Ok(())
-    else Err("concurrent worker sum mismatch: " + i64ToStr(s1) + " vs " + i64ToStr(s2))
+  let t1 = spawn(() -> verifyConcurrentWorker(60));
+  let t2 = spawn(() -> verifyConcurrentWorker(60));
+  let s1 = await(t1);
+  let s2 = await(t2);
+  let expected = intToI64(59 * 60 / 2);
+  if (s1 == expected && s2 == expected) Ok(())
+  else Err("concurrent worker sum mismatch: " + i64ToStr(s1) + " vs " + i64ToStr(s2))
 }
 
 def checkReadOnlySchemaVer(unmigPath: String): Result Void SqlErr = {
-    let roUnmig = openReadOnly(unmigPath)?;
-    let ver0 = schemaVersion(roUnmig)?;
-    closeDb(roUnmig);
-    checkSql(ver0 == intToI64(0), "schemaVersion on unmigrated read-only DB == 0")
+  let roUnmig = openReadOnly(unmigPath)?;
+  let ver0 = schemaVersion(roUnmig)?;
+  closeDb(roUnmig);
+  checkSql(ver0 == intToI64(0), "schemaVersion on unmigrated read-only DB == 0")
 }
 
 def checkMemJournal(memJPath: String): Result Void SqlErr = {
-    let mdb = openDbWith(memJPath, MkOpenConfig { mode: ReadWriteCreate, journal: JournalMemory, busyTimeoutMs: 1000, foreignKeys: true })?;
-    let jm = queryOne(mdb, "PRAGMA journal_mode", Nil, succeed((m) -> m) |> colAt(0, text))?;
-    closeDb(mdb);
-    checkSql(jm == "memory", "JournalMemory sets PRAGMA journal_mode = memory")
+  let mdb = openDbWith(memJPath, MkOpenConfig { mode: ReadWriteCreate, journal: JournalMemory, busyTimeoutMs: 1000, foreignKeys: true })?;
+  let jm = queryOne(mdb, "PRAGMA journal_mode", Nil, succeed((m) -> m) |> colAt(0, text))?;
+  closeDb(mdb);
+  checkSql(jm == "memory", "JournalMemory sets PRAGMA journal_mode = memory")
 }
 
 def testWalBackupAndGc(): Result Void String = {
-    let dbPath = "/tmp/sidra_sqlite_test_main.sqlite";
-    let bakPath = "/tmp/sidra_sqlite_test_backup.sqlite";
-    let unmigPath = "/tmp/sidra_sqlite_test_unmig.sqlite";
-    let memJPath = "/tmp/sidra_sqlite_test_memj.sqlite";
-    let _ = removeFile(dbPath);
-    let _ = removeFile(dbPath + "-wal");
-    let _ = removeFile(dbPath + "-shm");
-    let _ = removeFile(bakPath);
-    let _ = removeFile(unmigPath);
-    let _ = removeFile(memJPath);
+  let dbPath = "/tmp/sidra_sqlite_test_main.sqlite";
+  let bakPath = "/tmp/sidra_sqlite_test_backup.sqlite";
+  let unmigPath = "/tmp/sidra_sqlite_test_unmig.sqlite";
+  let memJPath = "/tmp/sidra_sqlite_test_memj.sqlite";
+  let _ = removeFile(dbPath);
+  let _ = removeFile(dbPath + "-wal");
+  let _ = removeFile(dbPath + "-shm");
+  let _ = removeFile(bakPath);
+  let _ = removeFile(unmigPath);
+  let _ = removeFile(memJPath);
 
-    mapSqlRes(withDb(unmigPath, (db) -> execSimple(db, "CREATE TABLE raw_t (x INT)")))?;
-    mapSqlRes(checkReadOnlySchemaVer(unmigPath))?;
-    mapSqlRes(checkMemJournal(memJPath))?;
+  mapSqlRes(withDb(unmigPath, (db) -> execSimple(db, "CREATE TABLE raw_t (x INT)")))?;
+  mapSqlRes(checkReadOnlySchemaVer(unmigPath))?;
+  mapSqlRes(checkMemJournal(memJPath))?;
 
-    mapSqlRes(withDb(dbPath, (db) -> {
-        execSimple(db, "CREATE TABLE kv (k TEXT PRIMARY KEY, v INTEGER NOT NULL)")?;
-        let _ = execSql(db, "INSERT INTO kv (k, v) VALUES (?, ?)", [p("alpha"), p(123)])?;
-        walCheckpoint(db)?;
-        backupTo(db, bakPath)
-    }))?;
+  mapSqlRes(withDb(dbPath, (db) -> {
+    execSimple(db, "CREATE TABLE kv (k TEXT PRIMARY KEY, v INTEGER NOT NULL)")?;
+    let _ = execSql(db, "INSERT INTO kv (k, v) VALUES (?, ?)", [p("alpha"), p(123)])?;
+    walCheckpoint(db)?;
+    backupTo(db, bakPath)
+  }))?;
 
-    if (!fileExists(bakPath)) Err("backup file missing")? else ();
-    mapSqlRes(verifyBackup(bakPath))?;
+  if (!fileExists(bakPath)) Err("backup file missing")? else ();
+  mapSqlRes(verifyBackup(bakPath))?;
 
-    let i = cellNew(0);
-    while (cellGet(i) < 40) {
-        let tmp = mapSqlRes(openMemory())?;
-        let _ = mapSqlRes(execSimple(tmp, "CREATE TABLE t (x INT); INSERT INTO t VALUES (1);"))?;
-        cellSet(i, cellGet(i) + 1)
-    };
+  let i = cellNew(0);
+  while (cellGet(i) < 40) {
+    let tmp = mapSqlRes(openMemory())?;
+    let _ = mapSqlRes(execSimple(tmp, "CREATE TABLE t (x INT); INSERT INTO t VALUES (1);"))?;
+    cellSet(i, cellGet(i) + 1)
+  };
 
-    let _ = removeFile(dbPath);
-    let _ = removeFile(dbPath + "-wal");
-    let _ = removeFile(dbPath + "-shm");
-    let _ = removeFile(bakPath);
-    let _ = removeFile(unmigPath);
-    let _ = removeFile(memJPath);
-    Ok(())
+  let _ = removeFile(dbPath);
+  let _ = removeFile(dbPath + "-wal");
+  let _ = removeFile(dbPath + "-shm");
+  let _ = removeFile(bakPath);
+  let _ = removeFile(unmigPath);
+  let _ = removeFile(memJPath);
+  Ok(())
 }
 
 verified def checkVerifiedConfigsAndHelpers(): Bool
-    ensures r -> r
+  ensures r -> r
 = {
-    let dc = defaultConfig();
-    let rc = readOnlyConfig();
-    let mc = inMemoryConfig();
-    dc.mode == ReadWriteCreate && dc.journal == JournalWal && dc.busyTimeoutMs == 5000 && dc.foreignKeys
-        && rc.mode == ReadOnly && rc.journal == JournalDelete && rc.busyTimeoutMs == 5000 && rc.foreignKeys
-        && mc.mode == ReadWriteCreate && mc.journal == JournalMemory && mc.busyTimeoutMs == 0 && mc.foreignKeys
+  let dc = defaultConfig();
+  let rc = readOnlyConfig();
+  let mc = inMemoryConfig();
+  dc.mode == ReadWriteCreate && dc.journal == JournalWal && dc.busyTimeoutMs == 5000 && dc.foreignKeys
+    && rc.mode == ReadOnly && rc.journal == JournalDelete && rc.busyTimeoutMs == 5000 && rc.foreignKeys
+    && mc.mode == ReadWriteCreate && mc.journal == JournalMemory && mc.busyTimeoutMs == 0 && mc.foreignKeys
 }
 
 def testContractsRegression(): Result Void SqlErr = {
-    checkSql(checkVerifiedConfigsAndHelpers(), "verified OpenConfig contracts failed")?;
-    let missingDbRes = openDbWith("/nonexistent_dir_sidra_test/db.sqlite", MkOpenConfig {
-        mode: ReadWrite,
-        journal: JournalDelete,
-        busyTimeoutMs: 100,
-        foreignKeys: true,
-    });
-    let connectErrOk = match missingDbRes {
-        Err(e) -> match e.kind { ErrConnect -> true, _ -> false },
-        Ok(db) -> { closeDb(db); false },
-    };
-    checkSql(connectErrOk, "expected ErrConnect opening missing ReadWrite db")
+  checkSql(checkVerifiedConfigsAndHelpers(), "verified OpenConfig contracts failed")?;
+  let missingDbRes = openDbWith("/nonexistent_dir_sidra_test/db.sqlite", MkOpenConfig {
+    mode: ReadWrite,
+    journal: JournalDelete,
+    busyTimeoutMs: 100,
+    foreignKeys: true,
+  });
+  let connectErrOk = match missingDbRes {
+    Err(e) -> match e.kind { ErrConnect -> true, _ -> false },
+    Ok(db) -> { closeDb(db); false },
+  };
+  checkSql(connectErrOk, "expected ErrConnect opening missing ReadWrite db")
 }
 
 def runAll(): Result Void String = {
-    let ver = sqliteVersion();
-    if (strLen(ver) < 5) Err("sqliteVersion empty")? else ();
-    mapSqlRes(testContractsRegression())?;
-    mapSqlRes(testMigrationsCrudAndBlob())?;
-    mapSqlRes(testTxAndSavepoint())?;
-    mapSqlRes(testDslFoldAndColumnar())?;
-    mapSqlRes(testConstraintPreparedAndDml())?;
-    mapSqlRes(testAdversarialEdges())?;
-    testConcurrentForeignPtrAdoption()?;
-    testWalBackupAndGc()?;
-    printLn("  [PASS] sqlite.sdr (SQLite " + ver + "): ForeignPtr RAII, WAL, backup, BLOB, RowDecoder, Generic ToRow, DSL, migrate, columnar, TSan-safe concurrency");
-    Ok(())
+  let ver = sqliteVersion();
+  if (strLen(ver) < 5) Err("sqliteVersion empty")? else ();
+  mapSqlRes(testContractsRegression())?;
+  mapSqlRes(testMigrationsCrudAndBlob())?;
+  mapSqlRes(testTxAndSavepoint())?;
+  mapSqlRes(testDslFoldAndColumnar())?;
+  mapSqlRes(testConstraintPreparedAndDml())?;
+  mapSqlRes(testAdversarialEdges())?;
+  testConcurrentForeignPtrAdoption()?;
+  testWalBackupAndGc()?;
+  printLn("  [PASS] sqlite.sdr (SQLite " + ver + "): ForeignPtr RAII, WAL, backup, BLOB, RowDecoder, Generic ToRow, DSL, migrate, columnar, TSan-safe concurrency");
+  Ok(())
 }
 
 def main(): Void = {
-    printLn("Running sqlite.sdr test suite...");
-    match runAll() {
-        Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
-        Ok(_) -> printLn("sqlite.sdr: all tests passed!"),
-    }
+  printLn("Running sqlite.sdr test suite...");
+  match runAll() {
+    Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
+    Ok(_) -> printLn("sqlite.sdr: all tests passed!"),
+  }
 }

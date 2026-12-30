@@ -5,5 +5,5 @@ version = 2
 name = "sql"
 url = "github.com/sidra-lang/sql.sdr"
 version = "0.2.1"
-rev = "b475ab8aea0d360bdcb41fc2d82d92d1f8749ebe"
-sha256 = "b958cd03f7b14eace61a05aaeca3a28adaadc161895c39ee16ee6fca50bf1848"
+rev = "c52c0127756945afe7c30401c00bc81cb713e2dd"
+sha256 = "f2b891299f6af5950b417cc5ef57105e307ff321f3a906803e3445745124f83c"

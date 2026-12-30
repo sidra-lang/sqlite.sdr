@@ -15,7 +15,7 @@ use std.buf.{bufNew, bufPushStr, bufToString}
 use std.str.{intToStr}
 use std.vec.{Vec, vecNew, vecPush, vecLen, vecGetOr}
 use sql.value.{
-    SqlBytes, bytesEmpty, bytesFromPtr, bytesToPtr,
+    SqlBytes, bytesEmpty, bytesFromPtr, withBytesPtr,
     SqlVal, SqlNull, SqlBool, SqlInt, SqlFloat, SqlText, SqlBlob,
     SqlErrKind, ErrConnect, ErrSyntax, ErrConstraint, ErrBusy, ErrNotFound, ErrTypeMismatch, ErrState, ErrInternal,
     SqlErr, sqlErr, SqlParam
@@ -55,7 +55,7 @@ extern noalloc "sdr_sqlite_bind_null" def c_raw_bind_null(st: local Ptr, idx: In
 extern noalloc "sdr_sqlite_bind_i64" def c_raw_bind_i64(st: local Ptr, idx: Int32, v: Int64): Int32
 extern noalloc "sdr_sqlite_bind_f64" def c_raw_bind_f64(st: local Ptr, idx: Int32, v: Float): Int32
 extern noalloc "sdr_sqlite_bind_text" def c_raw_bind_text(st: local Ptr, idx: Int32, s: String, len: Int32): Int32
-extern noalloc "sdr_sqlite_bind_blob" def c_raw_bind_blob(st: local Ptr, idx: Int32, p: Ptr, len: Int32): Int32
+extern noalloc "sdr_sqlite_bind_blob" def c_raw_bind_blob(st: local Ptr, idx: Int32, p: local Ptr, len: Int32): Int32
 extern "sdr_sqlite_step" def c_raw_step(st: local Ptr): Int32
 extern noalloc "sdr_sqlite_col_count" def c_raw_col_count(st: local Ptr): Int32
 extern noalloc "sdr_sqlite_col_name" def c_raw_col_name(st: local Ptr, col: Int32): Option Ptr
@@ -86,7 +86,7 @@ def c_bind_null(st: local Ptr, idx: Int): Int = i32ToInt(c_raw_bind_null(st, int
 def c_bind_i64(st: local Ptr, idx: Int, v: Int64): Int = i32ToInt(c_raw_bind_i64(st, intToI32(idx), v))
 def c_bind_f64(st: local Ptr, idx: Int, v: Float): Int = i32ToInt(c_raw_bind_f64(st, intToI32(idx), v))
 def c_bind_text(st: local Ptr, idx: Int, s: String, len: Int): Int = i32ToInt(c_raw_bind_text(st, intToI32(idx), s, intToI32(len)))
-def c_bind_blob(st: local Ptr, idx: Int, p: Ptr, len: Int): Int = i32ToInt(c_raw_bind_blob(st, intToI32(idx), p, intToI32(len)))
+def c_bind_blob(st: local Ptr, idx: Int, p: local Ptr, len: Int): Int = i32ToInt(c_raw_bind_blob(st, intToI32(idx), p, intToI32(len)))
 def c_step(st: local Ptr): Int = i32ToInt(c_raw_step(st))
 def c_col_count(st: local Ptr): Int = i32ToInt(c_raw_col_count(st))
 def c_col_name(st: local Ptr, col: Int): Option Ptr = c_raw_col_name(st, intToI32(col))
@@ -472,10 +472,10 @@ pub def stmtBindVal(stmt: Stmt, idx: Int, v: SqlVal): Result Void SqlErr = match
             SqlInt(n) -> withForeignPtr(fp, (sp) -> c_bind_i64(sp, idx, n)),
             SqlFloat(x) -> withForeignPtr(fp, (sp) -> c_bind_f64(sp, idx, x)),
             SqlText(s) -> withForeignPtr(fp, (sp) -> c_bind_text(sp, idx, s, strLen(s))),
-            SqlBlob(bs) -> {
-                let (buf, len) = bytesToPtr(bs);
-                withForeignPtr(fp, (sp) -> c_bind_blob(sp, idx, buf, len))
-            },
+            SqlBlob(bs) ->
+                withBytesPtr(bs, (buf, len) ->
+                    withForeignPtr(fp, (sp) -> c_bind_blob(sp, idx, buf, len))
+                ),
         };
         if (rc == 0) Ok(()) else Err(lastSqliteErr("sqlite3_bind failed at index " + intToStr(idx)))
     },

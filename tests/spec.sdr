@@ -315,27 +315,25 @@ def testAdversarialEdges(): Result Void SqlErr =
     checkSql(match skipRes { Err(_) -> true, Ok(_) -> false }, "skipped historical migration must be rejected")
   })
 
-def verifyConcurrentWorker(rounds: Int): Int64 = {
-  let acc = cellNew(intToI64(0));
-  let i = cellNew(0);
-  while (cellGet(i) < rounds) {
-    let r = withMemoryDb((db) -> {
-      execSimple(db, "CREATE TABLE t (x INT)")?;
-      withStmt(db, "INSERT INTO t VALUES (?)", (st) -> {
-        stmtBindAll(st, [p(cellGet(i))])?;
-        let _ = stmtStep(st)?;
-        Ok(())
-      })?;
-      queryOne(db, "SELECT x FROM t", Nil, succeed((v) -> v) |> col("x", i64))
-    });
-    match r {
-      Ok(v) -> cellSet(acc, cellGet(acc) + v),
-      Err(_) -> cellSet(acc, cellGet(acc) - intToI64(1000000)),
-    };
-    cellSet(i, cellGet(i) + 1)
-  };
-  cellGet(acc)
-}
+def verifyConcurrentWorker(rounds: Int): Int64 =
+  for (i = 0, acc = intToI64(0)) {
+    if (i < rounds) {
+      let r = withMemoryDb((db) -> {
+        execSimple(db, "CREATE TABLE t (x INT)")?;
+        withStmt(db, "INSERT INTO t VALUES (?)", (st) -> {
+          stmtBindAll(st, [p(i)])?;
+          let _ = stmtStep(st)?;
+          Ok(())
+        })?;
+        queryOne(db, "SELECT x FROM t", Nil, succeed((v) -> v) |> col("x", i64))
+      });
+      let nextAcc = match r {
+        Ok(v) -> acc + v,
+        Err(_) -> acc - intToI64(1000000),
+      };
+      continue(i + 1, nextAcc)
+    } else acc
+  }
 
 def testConcurrentForeignPtrAdoption(): Result Void String = {
   let t1 = spawn(() -> verifyConcurrentWorker(60));
@@ -387,11 +385,12 @@ def testWalBackupAndGc(): Result Void String = {
   if (!fileExists(bakPath)) Err("backup file missing")? else ();
   mapSqlRes(verifyBackup(bakPath))?;
 
-  let i = cellNew(0);
-  while (cellGet(i) < 40) {
-    let tmp = mapSqlRes(openMemory())?;
-    let _ = mapSqlRes(execSimple(tmp, "CREATE TABLE t (x INT); INSERT INTO t VALUES (1);"))?;
-    cellSet(i, cellGet(i) + 1)
+  for (i = 0) {
+    if (i < 40) {
+      let tmp = mapSqlRes(openMemory())?;
+      let _ = mapSqlRes(execSimple(tmp, "CREATE TABLE t (x INT); INSERT INTO t VALUES (1);"))?;
+      continue(i + 1)
+    } else ()
   };
 
   let _ = removeFile(dbPath);

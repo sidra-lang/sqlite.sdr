@@ -262,18 +262,16 @@ verified def findFirstMissingParamIdx(boundMask: MutArray Bool, expected: Int): 
   && (r == 0 ==> forall (j: Int) -> (0 <= j && j < expected) ==> arrayGet(boundMask, j))
   && (r > 0 ==> (!arrayGet(boundMask, r - 1)
     && forall (j: Int) -> (0 <= j && j < r - 1) ==> arrayGet(boundMask, j)))
-  = {
-    let i = cellNew(0);
-    while (cellGet(i) < expected && arrayGet(boundMask, cellGet(i)))
-      invariant 0 <= cellGet(i) && cellGet(i) <= expected
-      invariant forall (j: Int) -> (0 <= j && j < cellGet(i)) ==> arrayGet(boundMask, j)
-      decreases expected - cellGet(i)
-    {
-      cellSet(i, cellGet(i) + 1)
-    };
-    let k = cellGet(i);
-    if (k < expected) k + 1 else 0
-  }
+  =
+  for (i = 0)
+  invariant 0 <= i && i <= expected
+  invariant forall (j: Int) -> (0 <= j && j < i) ==> arrayGet(boundMask, j)
+  decreases expected - i
+{
+  if (i < expected && arrayGet(boundMask, i)) continue(i + 1)
+  else if (i < expected) i + 1
+  else 0
+}
 
 verified def isValidColIndex(colIdx: Int, ncols: Int): Bool
   ensures r -> r <==> (0 <= colIdx && colIdx < ncols)
@@ -489,25 +487,14 @@ pub def stmtBindAll(stmt: Stmt, params: List SqlVal): Result Void SqlErr = match
     if (expected != given) {
       Err(sqlErr(ErrState, 0, 0, "SQLite parameter count mismatch: expected " + intToStr(expected) + ", got " + intToStr(given)))
     } else {
-      let cur = cellNew(params);
-      let idx = cellNew(1);
-      let errCell: Cell (Option SqlErr) = cellNew(None);
-      while (match cellGet(cur) { Nil -> false, _ -> match cellGet(errCell) { None -> true, Some(_) -> false } }) {
-        match cellGet(cur) {
-          Cons(v, rest) -> {
-            match stmtBindVal(stmt, cellGet(idx), v) {
-              Err(e) -> cellSet(errCell, Some(e)),
-              Ok(_) -> (),
-            };
-            cellSet(idx, cellGet(idx) + 1);
-            cellSet(cur, rest)
+      for (cur = params, idx = 1) {
+        match cur {
+          Nil -> Ok(()),
+          Cons(v, rest) -> match stmtBindVal(stmt, idx, v) {
+            Err(e) -> Err(e),
+            Ok(_) -> continue(rest, idx + 1),
           },
-          Nil -> (),
         }
-      };
-      match cellGet(errCell) {
-        Some(e) -> Err(e),
-        None -> Ok(()),
       }
     }
   },
@@ -521,29 +508,30 @@ pub def stmtBindNamed(stmt: Stmt, named: List SqlParam): Result Void SqlErr = ma
     let rawExpected = withForeignPtr(fp, (sp) -> c_bind_param_count(sp));
     let expected = if (rawExpected >= 0) rawExpected else 0;
     let boundMask = arrayNew(expected, false);
-    let cur = cellNew(named);
-    let errCell: Cell (Option SqlErr) = cellNew(None);
-    while (match cellGet(cur) { Nil -> false, _ -> match cellGet(errCell) { None -> true, Some(_) -> false } })
+    let errOpt: Option SqlErr =
+      for (cur = named)
       invariant arrayLen(boundMask) == expected
     {
-      match cellGet(cur) {
+      match cur {
+        Nil -> None,
         Cons(SqlParam(rawName, v), rest) -> {
           let key = normalizeSqliteParamName(rawName);
           let idx = withForeignPtr(fp, (sp) -> c_bind_param_index(sp, key));
           if (!isValidBindIndex(idx, expected)) {
-            cellSet(errCell, Some(sqlErr(ErrSyntax, 0, 0, "unknown SQLite named parameter '" + key + "'")))
+            Some(sqlErr(ErrSyntax, 0, 0, "unknown SQLite named parameter '" + key + "'"))
           } else {
             match stmtBindVal(stmt, idx, v) {
-              Err(e) -> cellSet(errCell, Some(e)),
-              Ok(_) -> arraySet(boundMask, idx - 1, true),
+              Err(e) -> Some(e),
+              Ok(_) -> {
+                arraySet(boundMask, idx - 1, true);
+                continue(rest)
+              },
             }
-          };
-          cellSet(cur, rest)
+          }
         },
-        Nil -> (),
       }
     };
-    match cellGet(errCell) {
+    match errOpt {
       Some(e) -> Err(e),
       None -> {
         let missingIdx = findFirstMissingParamIdx(boundMask, expected);
@@ -605,14 +593,14 @@ pub def stmtColVal(stmt: Stmt, col: Int): SqlVal = match stmt {
 def readCurrentRowVals(stmt: Stmt, ncols: Int): ImmArray SqlVal = {
   let safeN = clampNonNeg(ncols);
   let arr = arrayNew(safeN, SqlNull);
-  let c = cellNew(0);
-  while (cellGet(c) < safeN)
-    invariant 0 <= cellGet(c) && cellGet(c) <= safeN
+  for (idx = 0)
+    invariant 0 <= idx && idx <= safeN
     invariant arrayLen(arr) == safeN
   {
-    let idx = cellGet(c);
-    arraySet(arr, idx, stmtColVal(stmt, idx));
-    cellSet(c, idx + 1)
+    if (idx < safeN) {
+      arraySet(arr, idx, stmtColVal(stmt, idx));
+      continue(idx + 1)
+    } else ()
   };
   arrayFreeze(arr)
 }
@@ -621,40 +609,42 @@ def readCurrentRowVals(stmt: Stmt, ncols: Int): ImmArray SqlVal = {
 pub def stmtQueryRows(stmt: Stmt): Result SqlRows SqlErr = {
   let ncols = clampNonNeg(stmtColCount(stmt));
   let namesArr = arrayNew(ncols, "");
-  let c = cellNew(0);
-  while (cellGet(c) < ncols)
-    invariant 0 <= cellGet(c) && cellGet(c) <= ncols
+  for (idx = 0)
+    invariant 0 <= idx && idx <= ncols
     invariant arrayLen(namesArr) == ncols
   {
-    let idx = cellGet(c);
-    arraySet(namesArr, idx, stmtColName(stmt, idx));
-    cellSet(c, idx + 1)
+    if (idx < ncols) {
+      arraySet(namesArr, idx, stmtColName(stmt, idx));
+      continue(idx + 1)
+    } else ()
   };
   let colNames = arrayFreeze(namesArr);
   let rowsVec: Vec (ImmArray SqlVal) = vecNew();
-  let done = cellNew(false);
-  let errCell: Cell (Option SqlErr) = cellNew(None);
-  while (!cellGet(done) && match cellGet(errCell) { None -> true, Some(_) -> false }) {
-    match stmtStep(stmt) {
-      Err(e) -> cellSet(errCell, Some(e)),
-      Ok(StepDone) -> cellSet(done, true),
-      Ok(StepRow) -> vecPush(rowsVec, readCurrentRowVals(stmt, ncols)),
-    }
-  };
-  match cellGet(errCell) {
+  let errOpt: Option SqlErr =
+    for () {
+      match stmtStep(stmt) {
+        Err(e) -> Some(e),
+        Ok(StepDone) -> None,
+        Ok(StepRow) -> {
+          vecPush(rowsVec, readCurrentRowVals(stmt, ncols));
+          continue()
+        },
+      }
+    };
+  match errOpt {
     Some(e) -> Err(e),
     None -> {
       let n = clampNonNeg(vecLen(rowsVec));
       let emptyR = arrayFreeze(arrayNew(0, SqlNull));
       let out = arrayNew(n, emptyR);
-      let i = cellNew(0);
-      while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n
+      for (idx = 0)
+        invariant 0 <= idx && idx <= n
         invariant arrayLen(out) == n
       {
-        let idx = cellGet(i);
-        arraySet(out, idx, vecGetOr(rowsVec, idx, emptyR));
-        cellSet(i, idx + 1)
+        if (idx < n) {
+          arraySet(out, idx, vecGetOr(rowsVec, idx, emptyR));
+          continue(idx + 1)
+        } else ()
       };
       Ok(makeSqlRows(colNames, arrayFreeze(out)))
     },
@@ -665,40 +655,33 @@ pub def stmtQueryRows(stmt: Stmt): Result SqlRows SqlErr = {
 pub def foldStmt(stmt: Stmt, init: a, stepFn: (a, SqlRow) -> Result a SqlErr): Result a SqlErr = {
   let ncols = clampNonNeg(stmtColCount(stmt));
   let namesArr = arrayNew(ncols, "");
-  let c = cellNew(0);
-  while (cellGet(c) < ncols)
-    invariant 0 <= cellGet(c) && cellGet(c) <= ncols
+  for (idx = 0)
+    invariant 0 <= idx && idx <= ncols
     invariant arrayLen(namesArr) == ncols
   {
-    let idx = cellGet(c);
-    arraySet(namesArr, idx, stmtColName(stmt, idx));
-    cellSet(c, idx + 1)
+    if (idx < ncols) {
+      arraySet(namesArr, idx, stmtColName(stmt, idx));
+      continue(idx + 1)
+    } else ()
   };
   let colNames = arrayFreeze(namesArr);
   let colIndex = buildColIndex(colNames);
-  let acc = cellNew(init);
-  let done = cellNew(false);
-  let errCell: Cell (Option SqlErr) = cellNew(None);
-  while (!cellGet(done) && match cellGet(errCell) { None -> true, Some(_) -> false }) {
+  for (acc = init) {
     match stmtStep(stmt) {
-      Err(e) -> cellSet(errCell, Some(e)),
-      Ok(StepDone) -> cellSet(done, true),
+      Err(e) -> Err(e),
+      Ok(StepDone) -> Ok(acc),
       Ok(StepRow) -> {
         let row = MkSqlRow {
           colNames: colNames,
           colIndex: colIndex,
           values: readCurrentRowVals(stmt, ncols),
         };
-        match stepFn(cellGet(acc), row) {
-          Ok(nextAcc) -> cellSet(acc, nextAcc),
-          Err(e2) -> cellSet(errCell, Some(e2)),
+        match stepFn(acc, row) {
+          Ok(nextAcc) -> continue(nextAcc),
+          Err(e2) -> Err(e2),
         }
       },
     }
-  };
-  match cellGet(errCell) {
-    Some(e) -> Err(e),
-    None -> Ok(cellGet(acc)),
   }
 }
 
@@ -801,29 +784,31 @@ def streamColumnToArray(
       Err(sqlErr(ErrNotFound, 0, 0, "column index " + intToStr(colIdx) + " out of bounds (colCount=" + intToStr(ncols) + ")"))
     } else {
       let v: Vec a = vecNew();
-      let done = cellNew(false);
-      let errCell: Cell (Option SqlErr) = cellNew(None);
       let fp = match st { MkStmt(x) -> x };
-      while (!cellGet(done) && match cellGet(errCell) { None -> true, Some(_) -> false }) {
-        match stmtStep(st) {
-          Err(e) -> cellSet(errCell, Some(e)),
-          Ok(StepDone) -> cellSet(done, true),
-          Ok(StepRow) -> vecPush(v, withForeignPtr(fp, readCell)),
-        }
-      };
-      match cellGet(errCell) {
+      let errOpt: Option SqlErr =
+        for () {
+          match stmtStep(st) {
+            Err(e) -> Some(e),
+            Ok(StepDone) -> None,
+            Ok(StepRow) -> {
+              vecPush(v, withForeignPtr(fp, readCell));
+              continue()
+            },
+          }
+        };
+      match errOpt {
         Some(e) -> Err(e),
         None -> {
           let n = clampNonNeg(vecLen(v));
           let arr = arrayNew(n, defaultVal);
-          let i = cellNew(0);
-          while (cellGet(i) < n)
-            invariant 0 <= cellGet(i) && cellGet(i) <= n
+          for (k = 0)
+            invariant 0 <= k && k <= n
             invariant arrayLen(arr) == n
           {
-            let k = cellGet(i);
-            arraySet(arr, k, vecGetOr(v, k, defaultVal));
-            cellSet(i, k + 1)
+            if (k < n) {
+              arraySet(arr, k, vecGetOr(v, k, defaultVal));
+              continue(k + 1)
+            } else ()
           };
           Ok(arr)
         },

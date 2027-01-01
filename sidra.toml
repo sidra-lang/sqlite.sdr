@@ -4,7 +4,7 @@ src_dir = "src"
 tests = ["tests/spec.sdr"]
 
 [deps]
-sql = { git = "github.com/sidra-lang/sql.sdr", rev = "c52c0127756945afe7c30401c00bc81cb713e2dd" }
+sql = { git = "github.com/sidra-lang/sql.sdr", version = "0.2.2" }
 
 [target.native]
 c_sources = ["native/sdr_sqlite.c"]

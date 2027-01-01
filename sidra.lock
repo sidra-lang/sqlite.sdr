@@ -4,6 +4,6 @@ version = 2
 [[pkg]]
 name = "sql"
 url = "github.com/sidra-lang/sql.sdr"
-version = "0.2.1"
-rev = "c52c0127756945afe7c30401c00bc81cb713e2dd"
-sha256 = "f2b891299f6af5950b417cc5ef57105e307ff321f3a906803e3445745124f83c"
+version = "0.2.2"
+rev = "299088d2a01486a0820f73090a0a44c8e58de7ed"
+sha256 = "37a233d918e5523f07d4698edd30d59b8ab7bfb4fb003d63c919c5e64313bff0"
